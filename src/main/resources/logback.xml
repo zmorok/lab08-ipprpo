@@ -10,7 +10,7 @@
 
     <appender name="FILE"
               class="ch.qos.logback.core.FileAppender">
-        <file>target/logs/application.log</file>
+        <file>${app.log.file:-target/logs/application.log}</file>
         <append>true</append>
         <encoder>
             <pattern>%d{dd-MM-yyyy HH:mm:ss} %-5level %logger{36} - %msg%n</pattern>

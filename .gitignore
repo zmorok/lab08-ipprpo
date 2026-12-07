@@ -45,3 +45,9 @@ build/
 config/secrets.properties
 config/*.local.properties
 *.secret
+
+### Logs & Local Deployment Artifacts ###
+logs/
+*.log
+deploy/
+backup/
