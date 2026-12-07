@@ -28,14 +28,76 @@ public class ConfigDemo {
         Dish steak = new Dish(2, "Стейк", new String[]{}, 500.0);
         Dish shrimp = new Dish(3, "Креветка", new String[]{}, 50.0);
 
-        tryOrder(orderService, customer, salad, "1) Салат 200.0");
+        Order saladOrder = tryOrder(orderService, customer, salad, "1) Салат 200.0");
         Order steakOrder = tryOrder(orderService, customer, steak, "2) Стейк 500.0");
-        tryOrder(orderService, customer, shrimp, "3) Креветка 50.0");
+        Order shrimpOrder = tryOrder(orderService, customer, shrimp, "3) Креветка 50.0");
+
+        verifySmokeResults(config, salad, saladOrder, steak, steakOrder, shrimpOrder);
 
         if (steakOrder != null) {
             tryPromo(orderService, steakOrder, customer, "wrong-key");
             tryPromo(orderService, steakOrder, customer, config.getAdminPromoSecret());
         }
+
+        System.out.printf("SMOKE TEST PASSED [env=%s, minOrder=%.2f, delivery=%.2f]%n",
+                config.getEnvironment(), config.getMinOrderAmount(), config.getDeliveryCost());
+    }
+
+    private static void verifySmokeResults(
+            ApplicationConfig config,
+            Dish salad,
+            Order saladOrder,
+            Dish steak,
+            Order steakOrder,
+            Order shrimpOrder) {
+        String expectedEnv = System.getProperty("smoke.expected.env");
+        if (expectedEnv != null && !expectedEnv.isBlank()
+                && !config.getEnvironment().equalsIgnoreCase(expectedEnv.trim())) {
+            failSmoke("Ожидалось окружение '" + expectedEnv.trim()
+                    + "', но загружено '" + config.getEnvironment() + "'");
+        }
+
+        if (steakOrder == null) {
+            failSmoke("Заказ на стейк (500.0) должен быть успешно оформлен");
+        }
+        if (Math.abs(steakOrder.dishesPrice - steak.price) > 0.001) {
+            failSmoke("Неверная стоимость блюд для стейка: " + steakOrder.dishesPrice);
+        }
+        if (Math.abs(steakOrder.deliveryCost - config.getDeliveryCost()) > 0.001) {
+            failSmoke("Неверная стоимость доставки: ожидалось " + config.getDeliveryCost()
+                    + ", получено " + steakOrder.deliveryCost);
+        }
+        double expectedSteakTotal = steak.price + config.getDeliveryCost();
+        if (Math.abs(steakOrder.price - expectedSteakTotal) > 0.001) {
+            failSmoke("Неверная итоговая сумма для стейка: ожидалось " + expectedSteakTotal
+                    + ", получено " + steakOrder.price);
+        }
+
+        if (shrimpOrder != null) {
+            failSmoke("Заказ на креветку (50.0) должен быть отклонен из-за минимальной суммы заказа");
+        }
+
+        if (salad.price >= config.getMinOrderAmount()) {
+            if (saladOrder == null) {
+                failSmoke("Заказ на салат (200.0) должен быть оформлен при minOrder="
+                        + config.getMinOrderAmount());
+            }
+            double expectedSaladTotal = salad.price + config.getDeliveryCost();
+            if (Math.abs(saladOrder.price - expectedSaladTotal) > 0.001) {
+                failSmoke("Неверная итоговая сумма для салата: ожидалось " + expectedSaladTotal
+                        + ", получено " + saladOrder.price);
+            }
+        } else {
+            if (saladOrder != null) {
+                failSmoke("Заказ на салат (200.0) должен быть отклонен при minOrder="
+                        + config.getMinOrderAmount());
+            }
+        }
+    }
+
+    private static void failSmoke(String reason) {
+        System.err.println("SMOKE TEST FAILED: " + reason);
+        System.exit(1);
     }
 
     private static Order tryOrder(OrderService service, Customer customer, Dish dish, String label) {
