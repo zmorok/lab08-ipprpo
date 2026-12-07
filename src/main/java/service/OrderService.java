@@ -178,4 +178,8 @@ public class OrderService {
 
         return sb.toString();
     }
+
+    private void invokeBuild() {
+        return;
+    }
 }
