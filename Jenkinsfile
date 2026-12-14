@@ -19,6 +19,7 @@ pipeline {
         SOURCE_JAR = 'target/lab08-1.0-SNAPSHOT.jar'
         TARGET_ENV = "${params.ENVIRONMENT ?: 'dev'}"
         TARGET_DIR = "${params.DEPLOY_DIR ?: '/projects/lab08_deploy'}"
+        MAVEN_OPTS = '-Dstyle.color=never'
     }
 
     stages {
@@ -35,25 +36,25 @@ pipeline {
 
         stage('Build') {
             steps {
-                sh 'mvn compile'
+                sh 'mvn -B compile'
             }
         }
 
         stage('Static Analysis') {
             steps {
-                sh 'mvn checkstyle:check'
+                sh 'mvn -B checkstyle:check'
             }
         }
 
         stage('Test') {
             steps {
-                sh 'mvn test'
+                sh 'mvn -B test'
             }
         }
 
         stage('Package') {
             steps {
-                sh 'mvn clean package -DskipTests'
+                sh 'mvn -B clean package -DskipTests'
             }
         }
 
