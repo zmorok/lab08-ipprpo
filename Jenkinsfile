@@ -7,13 +7,17 @@ pipeline {
             choices: ['dev', 'test'],
             description: 'Выберите окружение для запуска (dev или test)'
         )
+        string(
+            name: 'DEPLOY_DIR',
+            defaultValue: '/projects/lab08_deploy',
+            trim: true,
+            description: 'Каталог развертывания внутри контейнера Jenkins'
+        )
     }
 
     environment {
-        DEPLOY_DIR = '/var/jenkins_home/deploy/food-delivery'
         SOURCE_JAR = 'target/lab08-1.0-SNAPSHOT.jar'
-        DEPLOY_JAR = '/var/jenkins_home/deploy/food-delivery/application.jar'
-        BACKUP_JAR = '/var/jenkins_home/deploy/food-delivery/backup/previous-application.jar'
+        DEFAULT_DEPLOY_DIR = '/projects/lab08_deploy'
     }
 
     stages {
@@ -28,7 +32,12 @@ pipeline {
                     if (!fileExists(configPath)) {
                         error("Файл конфигурации не найден: ${configPath}")
                     }
+                    def deployDir = (params.DEPLOY_DIR ?: env.DEFAULT_DEPLOY_DIR).trim().replaceAll('/+$', '')
+                    if (!deployDir) {
+                        error('Параметр DEPLOY_DIR не может быть пустым')
+                    }
                     echo "Выбрано окружение: ${targetEnv} (конфигурация: ${configPath})"
+                    echo "Каталог развертывания: ${deployDir}"
                 }
             }
         }
@@ -59,49 +68,61 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                sh '''
-                    set -e
+                script {
+                    def deployDir = (params.DEPLOY_DIR ?: env.DEFAULT_DEPLOY_DIR).trim().replaceAll('/+$', '')
+                    if (!deployDir) {
+                        error('Параметр DEPLOY_DIR не может быть пустым')
+                    }
+                    withEnv([
+                        "DEPLOY_DIR=${deployDir}",
+                        "DEPLOY_JAR=${deployDir}/application.jar",
+                        "BACKUP_JAR=${deployDir}/backup/previous-application.jar"
+                    ]) {
+                        sh '''
+                            set -e
 
-                    if [ ! -f "$SOURCE_JAR" ]; then
-                        echo "ОШИБКА: Исполняемый JAR не найден: $SOURCE_JAR"
-                        exit 1
-                    fi
+                            if [ ! -f "$SOURCE_JAR" ]; then
+                                echo "ОШИБКА: Исполняемый JAR не найден: $SOURCE_JAR"
+                                exit 1
+                            fi
 
-                    if [ ! -f "config/dev.properties" ] || [ ! -f "config/test.properties" ]; then
-                        echo "ОШИБКА: Отсутствуют конфигурационные файлы в каталоге config/"
-                        exit 1
-                    fi
+                            if [ ! -f "config/dev.properties" ] || [ ! -f "config/test.properties" ]; then
+                                echo "ОШИБКА: Отсутствуют конфигурационные файлы в каталоге config/"
+                                exit 1
+                            fi
 
-                    mkdir -p "$DEPLOY_DIR" "$DEPLOY_DIR/config" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/logs"
-                    if [ ! -w "$DEPLOY_DIR" ]; then
-                        echo "ОШИБКА: Нет прав на запись в каталог развертывания: $DEPLOY_DIR"
-                        exit 1
-                    fi
+                            mkdir -p "$DEPLOY_DIR" "$DEPLOY_DIR/config" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/logs"
+                            if [ ! -w "$DEPLOY_DIR" ]; then
+                                echo "ОШИБКА: Нет прав на запись в каталог развертывания: $DEPLOY_DIR"
+                                exit 1
+                            fi
 
-                    if [ -f "$DEPLOY_JAR" ]; then
-                        echo "Сохранение предыдущей версии JAR в резервную копию: $BACKUP_JAR"
-                        cp -f "$DEPLOY_JAR" "$BACKUP_JAR"
-                        sha256sum "$BACKUP_JAR"
-                    else
-                        echo "Предыдущая версия JAR отсутствует (первое развертывание)."
-                    fi
+                            if [ -f "$DEPLOY_JAR" ]; then
+                                echo "Сохранение предыдущей версии JAR в резервную копию: $BACKUP_JAR"
+                                cp -f "$DEPLOY_JAR" "$BACKUP_JAR"
+                                sha256sum "$BACKUP_JAR"
+                            else
+                                echo "Предыдущая версия JAR отсутствует (первое развертывание)."
+                            fi
 
-                    echo "Копирование нового JAR: $SOURCE_JAR -> $DEPLOY_JAR"
-                    cp -f "$SOURCE_JAR" "$DEPLOY_JAR"
+                            echo "Копирование нового JAR: $SOURCE_JAR -> $DEPLOY_JAR"
+                            cp -f "$SOURCE_JAR" "$DEPLOY_JAR"
 
-                    echo "Копирование конфигурационных файлов в $DEPLOY_DIR/config/"
-                    cp -f "config/dev.properties" "$DEPLOY_DIR/config/dev.properties"
-                    cp -f "config/test.properties" "$DEPLOY_DIR/config/test.properties"
+                            echo "Копирование конфигурационных файлов в $DEPLOY_DIR/config/"
+                            cp -f "config/dev.properties" "$DEPLOY_DIR/config/dev.properties"
+                            cp -f "config/test.properties" "$DEPLOY_DIR/config/test.properties"
 
-                    if [ ! -f "$DEPLOY_JAR" ] || [ ! -f "$DEPLOY_DIR/config/dev.properties" ] || [ ! -f "$DEPLOY_DIR/config/test.properties" ]; then
-                        echo "ОШИБКА: Проверка развернутых файлов не пройдена"
-                        exit 1
-                    fi
+                            if [ ! -f "$DEPLOY_JAR" ] || [ ! -f "$DEPLOY_DIR/config/dev.properties" ] || [ ! -f "$DEPLOY_DIR/config/test.properties" ]; then
+                                echo "ОШИБКА: Проверка развернутых файлов не пройдена"
+                                exit 1
+                            fi
 
-                    echo "Развернутые файлы:"
-                    ls -la "$DEPLOY_DIR" "$DEPLOY_DIR/config" "$DEPLOY_DIR/backup"
-                    sha256sum "$DEPLOY_JAR"
-                '''
+                            echo "Развернутые файлы:"
+                            ls -la "$DEPLOY_DIR" "$DEPLOY_DIR/config" "$DEPLOY_DIR/backup"
+                            sha256sum "$DEPLOY_JAR"
+                        '''
+                    }
+                }
             }
         }
 
@@ -110,7 +131,16 @@ pipeline {
                 withCredentials([string(credentialsId: 'food-delivery-admin-secret', variable: 'ADMIN_PROMO_SECRET')]) {
                     script {
                         def targetEnv = params.ENVIRONMENT ?: 'dev'
-                        withEnv(["TARGET_ENV=${targetEnv}"]) {
+                        def deployDir = (params.DEPLOY_DIR ?: env.DEFAULT_DEPLOY_DIR).trim().replaceAll('/+$', '')
+                        if (!deployDir) {
+                            error('Параметр DEPLOY_DIR не может быть пустым')
+                        }
+                        withEnv([
+                            "TARGET_ENV=${targetEnv}",
+                            "DEPLOY_DIR=${deployDir}",
+                            "DEPLOY_JAR=${deployDir}/application.jar",
+                            "BACKUP_JAR=${deployDir}/backup/previous-application.jar"
+                        ]) {
                             try {
                                 sh '''
                                     set -e
