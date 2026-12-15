@@ -56,7 +56,7 @@ public class ConfigDemo {
             failSmoke("Ожидалось окружение '" + expectedEnv.trim()
                     + "', но загружено '" + config.getEnvironment() + "'");
         }
-        failSmoke(" --- Ошибка в smoke-тест --- ");
+
         if (steakOrder == null) {
             failSmoke("Заказ на стейк (500.0) должен быть успешно оформлен");
         }
