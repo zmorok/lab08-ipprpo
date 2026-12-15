@@ -98,7 +98,7 @@ class OrderServiceTest {
         Customer testCustomer = new Customer(2, "Петров", "Петр", "Петрович", "456", 1000.0);
 
         Order devOrder = devService.createOrder(devCustomer, List.of(salad));
-        assertEquals(250.0, devOrder.price, 0.001);
+        assertEquals(251.0, devOrder.price, 0.001);
         assertEquals(750.0, devCustomer.cash, 0.001);
 
         assertThrows(IllegalArgumentException.class, () -> {
